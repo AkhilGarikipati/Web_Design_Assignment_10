@@ -1,0 +1,1054 @@
+openapi: 3.0.3
+info:
+  title: Job Portal API - Admin & Employee Portal
+  version: 1.2.0
+  description: |
+    RESTful API built with **Node.js, Express and MongoDB** for the job portal.
+    The Assignment 8 user API, extended in Assignment 9 with **session-based authentication** and in
+    Assignment 10 with **user types (admin / employee)**, **role-based access control** and **job postings**.
+
+    **Security**
+    - Passwords are hashed with **bcrypt** before they are stored. The plain-text password is never saved
+      and is never returned by any endpoint.
+    - Image uploads are validated by extension, MIME type *and* file content (magic bytes).
+
+    **Sessions (Assignment 9)**
+    - `POST /user/login` starts a server-side session (stored in MongoDB) and sets the httpOnly, SameSite=Lax
+      cookie `jobportal.sid`. Browsers send it back automatically (Axios: `withCredentials: true`).
+    - The session ends on `POST /user/logout` or after `SESSION_MAX_AGE_MINUTES` (default 60) of inactivity.
+
+    **Roles (Assignment 10)**
+    - Every user has a `type`: `admin` or `employee` (required when the user is created).
+    - Login and session responses include the `type`; the React app uses it to decide which pages to show.
+    - Endpoints marked with a lock require the session cookie. Each one is limited to one account type:
+
+    | Endpoint | Allowed type |
+    |----------|--------------|
+    | `GET /users`, `GET /user/getAll` | admin |
+    | `POST /create/job`, `DELETE /jobs/{id}` | admin |
+    | `GET /jobs`, `GET /user/images` | employee |
+
+    Without a session these endpoints return **401**; with the wrong account type they return **403**.
+
+    **Validation rules**
+    | Field | Rule |
+    |-------|------|
+    | `fullName` | Alphabetic characters only (A–Z, a–z), single spaces allowed between words, max 50 characters. |
+    | `email` | Must be a valid email address. Stored in lower case. Must be unique. Cannot be updated. |
+    | `password` | Minimum 8 characters (max 72 bytes) with at least one uppercase letter, one lowercase letter, one digit and one special character. |
+    | `type` | Required. Exactly `admin` or `employee` (lower case). Any other value is rejected. |
+    | `image` | One file per user. JPEG (`.jpg`/`.jpeg`), PNG (`.png`) or GIF (`.gif`) only. Max 5 MB. |
+    | `companyName`, `title` | Required, 2–100 characters. |
+    | `description` | Required, 20–2,000 characters. |
+    | `salary` | Required. Annual salary in US dollars, a whole number from 1,000 to 10,000,000 (e.g. `85000`; the strings `"85000"` and `"85,000"` are accepted too). |
+
+    **Error format** — every validation failure returns HTTP 400 with
+    `{"error": "Validation failed.", "details": ["...one message per problem..."]}`.
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+tags:
+  - name: Users
+    description: Create, update, delete and list users (listing is admin only)
+  - name: Session
+    description: Log in, log out and check the current session (cookie based)
+  - name: Jobs
+    description: Job postings - admins create them, employees browse them (Assignment 10)
+  - name: Images
+    description: Upload a user's image and list all uploaded images
+
+paths:
+  /user/create:
+    post:
+      tags: [Users]
+      summary: Create a user (admin or employee)
+      description: |
+        Creates a new user. The password is hashed with bcrypt before it is stored.
+        **Assignment 10:** `type` is required and must be exactly `admin` or `employee`; any other value is rejected
+        with 400.
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+            examples:
+              employee:
+                summary: Create an employee
+                value:
+                  fullName: John Doe
+                  email: john.doe@example.com
+                  password: StrongPass123!
+                  type: employee
+              admin:
+                summary: Create an admin
+                value:
+                  fullName: Jane Admin
+                  email: jane.admin@example.com
+                  password: StrongPass123!
+                  type: admin
+      responses:
+        '201':
+          description: User created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: User created successfully.
+        '400':
+          description: One or more fields failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                invalidFields:
+                  summary: Invalid name, email and weak password
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Full name must contain only alphabetic characters (A-Z, a-z), with single spaces between words.
+                      - Email must be a valid email address (e.g. john.doe@example.com).
+                      - Password must contain at least one uppercase letter.
+                      - Password must contain at least one special character (e.g. ! @ # $ % ^ & *).
+                missingFields:
+                  summary: Required fields missing
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Full name is required.
+                      - Email is required.
+                      - Password is required.
+                      - Type is required.
+                invalidType:
+                  summary: Type is not "admin" or "employee" (e.g. "manager", "Admin", 1)
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Type must be either "admin" or "employee".
+        '409':
+          description: A user with this email already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: A user with this email already exists.
+
+  /user/login:
+    post:
+      tags: [Session]
+      summary: Log in (start a session)
+      description: |
+        Verifies the email and password against the bcrypt hash stored in the database. On success a new
+        session is created (new id, preventing session fixation) and the `jobportal.sid` cookie is set.
+        **Assignment 10:** the response includes the user's `type`. The React app sends admins to the admin pages
+        and employees to the employee pages.
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: john.doe@example.com
+              password: StrongPass123!
+      responses:
+        '200':
+          description: Credentials are valid - session started.
+          headers:
+            Set-Cookie:
+              description: Session cookie, e.g. `jobportal.sid=s%3A...; Path=/; Expires=...; HttpOnly; SameSite=Lax`
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                message: Login successful.
+                user:
+                  fullName: John Doe
+                  email: john.doe@example.com
+                  type: employee
+        '400':
+          description: Email or password missing / malformed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                error: Validation failed.
+                details:
+                  - Email must be a valid email address (e.g. john.doe@example.com).
+                  - Password is required.
+        '401':
+          description: Email not registered or password incorrect.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: Invalid email or password.
+
+  /user/logout:
+    post:
+      tags: [Session]
+      summary: Log out (end the session)
+      description: |
+        Deletes the session from the session store and clears the `jobportal.sid` cookie.
+        The old cookie value can no longer be used. Safe to call without a session.
+      operationId: logoutUser
+      responses:
+        '200':
+          description: Session ended.
+          headers:
+            Set-Cookie:
+              description: Expired cookie that removes `jobportal.sid` from the browser.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: Logout successful.
+
+  /user/session:
+    get:
+      tags: [Session]
+      summary: Get the current session
+      description: |
+        Session status check used by the React app on start-up (and after a page refresh) to restore the
+        logged-in user. Always returns 200; `authenticated` tells whether the cookie belongs to an active session.
+      operationId: getSession
+      responses:
+        '200':
+          description: Session status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+              examples:
+                loggedIn:
+                  summary: Active session
+                  value:
+                    authenticated: true
+                    user:
+                      fullName: John Doe
+                      email: john.doe@example.com
+                      type: employee
+                    expiresAt: '2026-12-01T18:30:00.000Z'
+                loggedOut:
+                  summary: No session / expired / logged out
+                  value:
+                    authenticated: false
+
+  /user/edit:
+    put:
+      tags: [Users]
+      summary: Update user details
+      description: |
+        Updates the **full name** and/or **password** of the user identified by `email`.
+        The email itself **cannot be updated**; sending any other field (e.g. `newEmail`) is rejected.
+        At least one of `fullName` or `password` must be provided. A new password is re-hashed with bcrypt.
+      operationId: updateUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+            examples:
+              updateBoth:
+                summary: Update name and password
+                value:
+                  email: john.doe@example.com
+                  fullName: Johnny Doe
+                  password: NewStrongPass123!
+              updateNameOnly:
+                summary: Update name only
+                value:
+                  email: john.doe@example.com
+                  fullName: Johnny Doe
+      responses:
+        '200':
+          description: User updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: User updated successfully.
+        '400':
+          description: Validation failed (invalid name / password, nothing to update, or an attempt to change email).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                weakPassword:
+                  summary: Weak password
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Password must be at least 8 characters long.
+                      - Password must contain at least one digit.
+                emailChange:
+                  summary: Attempt to change the email
+                  value:
+                    error: Validation failed.
+                    details:
+                      - 'Only fullName and password can be updated (email identifies the user and cannot be changed). Unsupported field(s): newEmail.'
+        '404':
+          description: No user with this email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: User not found.
+
+  /user/delete:
+    delete:
+      tags: [Users]
+      summary: Delete a user by email
+      description: |
+        Deletes the user with the given email (and removes their uploaded image from the server).
+        The email can be sent in the JSON body **or** as the `email` query parameter.
+      operationId: deleteUser
+      parameters:
+        - name: email
+          in: query
+          required: false
+          description: Email of the user to delete (alternative to the JSON body).
+          schema:
+            type: string
+            format: email
+          example: john.doe@example.com
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+            example:
+              email: john.doe@example.com
+      responses:
+        '200':
+          description: User deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: User deleted successfully.
+        '400':
+          description: Email missing or malformed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                error: Validation failed.
+                details:
+                  - Email must be a valid email address (e.g. john.doe@example.com).
+        '404':
+          description: No user with this email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: User not found.
+
+  /users:
+    get:
+      tags: [Users]
+      summary: Retrieve all users (admin only)
+      description: |
+        **Assignment 10.** Returns all user details **except passwords**: id, full name, email, type, image path and
+        timestamps. The password hash is excluded in the database query, so it never leaves MongoDB.
+        Used by the admin's Employees page. **Requires an admin session.**
+      operationId: getUsers
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: List of users, oldest first (empty array when there are none).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersResponse'
+              example:
+                users:
+                  - id: 6b0e5aa60af402fea627bccd
+                    fullName: Admin User
+                    email: admin@example.com
+                    type: admin
+                    imagePath: null
+                    createdAt: '2026-12-01T05:27:02.000Z'
+                    updatedAt: '2026-12-01T05:27:02.000Z'
+                  - id: 6b0e5aa60af402fea627bcd0
+                    fullName: John Doe
+                    email: john.doe@example.com
+                    type: employee
+                    imagePath: /images/6b0e5aa60af402fea627bcd0-1731300000000.png
+                    createdAt: '2026-12-01T05:30:12.000Z'
+                    updatedAt: '2026-12-01T05:31:40.000Z'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+
+  /user/getAll:
+    get:
+      tags: [Users]
+      summary: Retrieve all users (older path of GET /users)
+      description: |
+        The Assignment 8 path. Since Assignment 10 it is handled by the same code as `GET /users`: it requires an
+        admin session and **does not return passwords**.
+      operationId: getAllUsers
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Same response as `GET /users`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersResponse'
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+
+  /user/uploadImage:
+    post:
+      tags: [Images]
+      summary: Upload a user's image
+      description: |
+        Uploads **one** image for the user identified by `email`. Only JPEG, PNG and GIF files are accepted
+        (checked by extension, MIME type and file content), up to 5 MB.
+        The file is saved in the server's `images` folder and its path is stored with the user's record in MongoDB.
+        A user can have only one image; a second upload is rejected.
+      operationId: uploadImage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadImageRequest'
+            encoding:
+              image:
+                contentType: image/jpeg, image/png, image/gif
+      responses:
+        '201':
+          description: Image uploaded and linked to the user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadImageResponse'
+              example:
+                message: Image uploaded successfully.
+                filePath: /images/6650f1c2a9b3e4d5c6f7a8b9-1731300000000.png
+        '400':
+          description: Invalid file format, image already exists, or missing / invalid fields.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                invalidFormat:
+                  summary: Not a JPEG / PNG / GIF
+                  value:
+                    error: Invalid file format. Only JPEG, PNG, and GIF are allowed.
+                imageExists:
+                  summary: User already has an image
+                  value:
+                    error: Image already exists for this user.
+                missingFields:
+                  summary: Email or file missing
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Email is required.
+                      - "Image file is required (send it in the form-data field 'image')."
+                tooLarge:
+                  summary: File larger than 5 MB
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Image is too large. Maximum allowed size is 5 MB.
+        '404':
+          description: No user with this email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: User not found.
+
+  /user/images:
+    get:
+      tags: [Images]
+      summary: List all uploaded images (Company Showcase)
+      description: |
+        Returns every image uploaded through `POST /user/uploadImage`, with the name of the account that owns it,
+        sorted by name. The files themselves are served from `/images/<file>`. Used by the employee portal's
+        Company Showcase gallery. **Requires an employee session** (Assignment 10).
+      operationId: getAllImages
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: All uploaded images.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagesResponse'
+              example:
+                images:
+                  - name: Bluepeak Systems
+                    imagePath: /images/6650f1c2a9b3e4d5c6f7a8b9-1731300000000.png
+                  - name: Northwind Labs
+                    imagePath: /images/6650f1c2a9b3e4d5c6f7a8c0-1731300000500.png
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/EmployeeOnly'
+
+  /create/job:
+    post:
+      tags: [Jobs]
+      summary: Create a job posting (admin only)
+      description: |
+        **Assignment 10.** Used by the admin's Add Job page. Creates a job with a company name, job title,
+        description and annual salary. Text is trimmed (and repeated spaces in the company name / title collapsed).
+        **Requires an admin session.**
+      operationId: createJob
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+            example:
+              companyName: Northwind Labs
+              title: Backend Developer
+              description: Build and maintain REST APIs with Node.js, Express and MongoDB for our hiring platform.
+              salary: 105000
+      responses:
+        '201':
+          description: Job created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateJobResponse'
+              example:
+                message: Job created successfully.
+                job:
+                  id: 6b0e5abce5c71040fae2d4b1
+                  companyName: Northwind Labs
+                  title: Backend Developer
+                  description: Build and maintain REST APIs with Node.js, Express and MongoDB for our hiring platform.
+                  salary: 105000
+                  createdAt: '2026-12-01T05:27:24.726Z'
+                  updatedAt: '2026-12-01T05:27:24.726Z'
+        '400':
+          description: One or more fields failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                missingFields:
+                  summary: Required fields missing
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Company name is required.
+                      - Job title is required.
+                      - Description is required.
+                      - Salary is required.
+                invalidValues:
+                  summary: Too short / not a number
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Company name must be between 2 and 100 characters long.
+                      - Description must be between 20 and 2,000 characters long.
+                      - Salary must be a whole number of US dollars (e.g. 85000).
+                salaryRange:
+                  summary: Salary out of range
+                  value:
+                    error: Validation failed.
+                    details:
+                      - Salary must be between 1,000 and 10,000,000 US dollars per year.
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: List job postings (employee only)
+      description: |
+        **Assignment 10.** Used by the employee's Jobs page. Returns job postings, **newest first**, with pagination.
+        `search` matches the company name, job title or description (case-insensitive).
+        **Requires an employee session.**
+      operationId: getJobs
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number (starts at 1).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Jobs per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 6
+        - name: search
+          in: query
+          required: false
+          description: Optional text to match in the company name, title or description (max 100 characters).
+          schema:
+            type: string
+            maxLength: 100
+          example: engineer
+      responses:
+        '200':
+          description: One page of job postings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobsResponse'
+              example:
+                jobs:
+                  - id: 6b0e5aa60af402fea627bcda
+                    companyName: Bluepeak Systems
+                    title: Cloud Infrastructure Engineer
+                    description: Design, automate and operate our cloud platform on AWS and Kubernetes. Experience with Terraform and CI/CD pipelines is a plus.
+                    salary: 135000
+                    createdAt: '2026-12-01T04:57:02.458Z'
+                    updatedAt: '2026-12-01T04:57:02.458Z'
+                pagination:
+                  page: 1
+                  limit: 6
+                  total: 10
+                  totalPages: 2
+        '400':
+          description: Invalid query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                error: Validation failed.
+                details:
+                  - page must be a positive whole number.
+                  - limit must be at most 50.
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/EmployeeOnly'
+
+  /jobs/{id}:
+    delete:
+      tags: [Jobs]
+      summary: Delete a job posting (admin only)
+      description: Removes a job posting (used by the Postman tests to clean up after themselves). **Requires an admin session.**
+      operationId: deleteJob
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The job's `id`.
+          schema:
+            type: string
+          example: 6b0e5abce5c71040fae2d4b1
+      responses:
+        '200':
+          description: Job deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                message: Job deleted successfully.
+        '400':
+          description: The id is not a valid id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                error: Validation failed.
+                details:
+                  - Job id must be a valid id.
+        '401':
+          $ref: '#/components/responses/NotAuthenticated'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          description: No job with this id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: Job not found.
+
+components:
+  responses:
+    NotAuthenticated:
+      description: No active session (not logged in, logged out, or expired).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Not authenticated. Please log in.
+    AdminOnly:
+      description: Logged in, but not as an admin.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Access denied. This action is only available to admin accounts.
+    EmployeeOnly:
+      description: Logged in, but not as an employee.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Access denied. This action is only available to employee accounts.
+
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: jobportal.sid
+      description: Session cookie set by `POST /user/login`.
+
+  schemas:
+    FullName:
+      type: string
+      description: Alphabetic characters only; single spaces allowed between words.
+      pattern: '^[A-Za-z]+(?: [A-Za-z]+)*$'
+      maxLength: 50
+      example: John Doe
+
+    Email:
+      type: string
+      format: email
+      description: A valid email address (case-insensitive, stored in lower case).
+      example: john.doe@example.com
+
+    Password:
+      type: string
+      format: password
+      description: |
+        Min 8 characters (max 72 bytes), with at least one uppercase letter, one lowercase letter,
+        one digit and one special character.
+      minLength: 8
+      pattern: '^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$'
+      example: StrongPass123!
+
+    UserType:
+      type: string
+      description: Account type (Assignment 10). Exactly `admin` or `employee`; any other value is rejected.
+      enum: [admin, employee]
+      example: employee
+
+    CreateUserRequest:
+      type: object
+      required: [fullName, email, password, type]
+      properties:
+        fullName:
+          $ref: '#/components/schemas/FullName'
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          $ref: '#/components/schemas/Password'
+        type:
+          $ref: '#/components/schemas/UserType'
+
+    UpdateUserRequest:
+      type: object
+      description: '`email` identifies the user and cannot be changed. Provide `fullName`, `password`, or both.'
+      required: [email]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        fullName:
+          $ref: '#/components/schemas/FullName'
+        password:
+          $ref: '#/components/schemas/Password'
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          format: password
+          example: StrongPass123!
+
+    EmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+
+    UploadImageRequest:
+      type: object
+      required: [email, image]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        image:
+          type: string
+          format: binary
+          description: JPEG, PNG or GIF file, max 5 MB.
+
+    User:
+      type: object
+      description: All stored user details except the password.
+      properties:
+        id:
+          type: string
+          example: 6b0e5aa60af402fea627bcd0
+        fullName:
+          type: string
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: john.doe@example.com
+        type:
+          $ref: '#/components/schemas/UserType'
+        imagePath:
+          type: string
+          nullable: true
+          description: Path of the uploaded image, or null.
+          example: /images/6b0e5aa60af402fea627bcd0-1731300000000.png
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SessionUser:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: john.doe@example.com
+        type:
+          $ref: '#/components/schemas/UserType'
+
+    CreateJobRequest:
+      type: object
+      required: [companyName, title, description, salary]
+      properties:
+        companyName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Northwind Labs
+        title:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Backend Developer
+        description:
+          type: string
+          minLength: 20
+          maxLength: 2000
+          example: Build and maintain REST APIs with Node.js, Express and MongoDB for our hiring platform.
+        salary:
+          description: Annual salary in US dollars (whole number). A numeric string such as "85,000" is also accepted.
+          oneOf:
+            - type: integer
+              minimum: 1000
+              maximum: 10000000
+            - type: string
+              pattern: '^(\d+|\d{1,3}(,\d{3})+)$'
+          example: 105000
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+          example: 6b0e5abce5c71040fae2d4b1
+        companyName:
+          type: string
+          example: Northwind Labs
+        title:
+          type: string
+          example: Backend Developer
+        description:
+          type: string
+          example: Build and maintain REST APIs with Node.js, Express and MongoDB for our hiring platform.
+        salary:
+          type: integer
+          description: Annual salary in US dollars.
+          example: 105000
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateJobResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Job created successfully.
+        job:
+          $ref: '#/components/schemas/Job'
+
+    JobsResponse:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'
+        pagination:
+          type: object
+          properties:
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 6
+            total:
+              type: integer
+              description: Number of jobs matching the search (all pages).
+              example: 10
+            totalPages:
+              type: integer
+              example: 2
+
+    UsersResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+
+    LoginResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Login successful.
+        user:
+          $ref: '#/components/schemas/SessionUser'
+
+    UploadImageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Image uploaded successfully.
+        filePath:
+          type: string
+          example: /images/6650f1c2a9b3e4d5c6f7a8b9-1731300000000.png
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+
+    ValidationErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: Validation failed.
+        details:
+          type: array
+          description: One human-readable message per failed rule.
+          items:
+            type: string
+
+    SessionResponse:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated:
+          type: boolean
+          example: true
+        user:
+          allOf:
+            - $ref: '#/components/schemas/SessionUser'
+          description: Present only when authenticated.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the session expires if there is no further activity. Present only when authenticated.
+
+    ImagesResponse:
+      type: object
+      properties:
+        images:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                description: Full name of the account that uploaded the image.
+                example: Northwind Labs
+              imagePath:
+                type: string
+                description: Public path of the image file on this server.
+                example: /images/6650f1c2a9b3e4d5c6f7a8b9-1731300000000.png

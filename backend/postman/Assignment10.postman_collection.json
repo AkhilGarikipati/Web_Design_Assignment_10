@@ -1,0 +1,3785 @@
+{
+  "info": {
+    "name": "Assignment 10 - Admin & Employee Portal API (extends Assignments 8 & 9)",
+    "description": "Requests and automated tests for every endpoint of the job portal API: the Assignment 8 user API, the Assignment 9 session endpoints, and the Assignment 10 additions:\n\n- `type` (\"admin\" | \"employee\") is required on POST /user/create and invalid values are rejected\n- login and session responses include the type\n- GET /users returns all user details except passwords (admin only)\n- POST /create/job (admin only), GET /jobs with pagination and search (employee only)\n- 401 without a session and 403 for the wrong account type\n\nRun the whole collection in order with the Collection Runner (or `npm run test:postman`). Each run creates users (one employee, one admin) and a job with unique values and removes them at the end, so it can be run repeatedly.\n\nStart the server first (`npm start`) - requests go to {{baseUrl}} (default http://localhost:3000). In the Postman app, set Settings > General > Working directory to the backend/postman folder so the upload test files are found.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Create User - POST /user/create",
+      "description": "Creates users. Validates full name (letters only), email format and password strength. Passwords are hashed with bcrypt.",
+      "item": [
+        {
+          "name": "Create User - Success (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A unique email per run lets the whole collection be re-run safely.",
+                  "pm.collectionVariables.set('userEmail', 'john.doe.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response body is {\"message\":\"User created successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User created successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{password}}\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Duplicate Email (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Error is \"A user with this email already exists.\"', () => pm.expect(pm.response.json().error).to.eql(\"A user with this email already exists.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{password}}\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Invalid Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Email must be a valid email address', () => pm.expect(body.details.join(' ')).to.include(\"Email must be a valid email address\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"john.doe@invalid\",\n  \"password\": \"StrongPass123!\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Invalid Full Name (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Full name must contain only alphabetic characters', () => pm.expect(body.details.join(' ')).to.include(\"Full name must contain only alphabetic characters\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John123 Doe!\",\n  \"email\": \"john.numbers@example.com\",\n  \"password\": \"StrongPass123!\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Weak Password (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: at least 8 characters', () => pm.expect(body.details.join(' ')).to.include(\"at least 8 characters\"));",
+                  "pm.test('Details mention: at least one uppercase letter', () => pm.expect(body.details.join(' ')).to.include(\"at least one uppercase letter\"));",
+                  "pm.test('Details mention: at least one digit', () => pm.expect(body.details.join(' ')).to.include(\"at least one digit\"));",
+                  "pm.test('Details mention: at least one special character', () => pm.expect(body.details.join(' ')).to.include(\"at least one special character\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"john.weak@example.com\",\n  \"password\": \"weak\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Missing Fields (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Full name is required.', () => pm.expect(body.details.join(' ')).to.include(\"Full name is required.\"));",
+                  "pm.test('Details mention: Email is required.', () => pm.expect(body.details.join(' ')).to.include(\"Email is required.\"));",
+                  "pm.test('Details mention: Password is required.', () => pm.expect(body.details.join(' ')).to.include(\"Password is required.\"));",
+                  "pm.test('Details mention: Type is required.', () => pm.expect(body.details.join(' ')).to.include(\"Type is required.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Missing Type (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Type is required.\"]', () => pm.expect(body.details).to.eql([\"Type is required.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"john.notype@example.com\",\n  \"password\": \"StrongPass123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Invalid Type \"manager\" (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Type must be either \\\"admin\\\" or \\\"employee\\\".\"]', () => pm.expect(body.details).to.eql([\"Type must be either \\\"admin\\\" or \\\"employee\\\".\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"john.manager@example.com\",\n  \"password\": \"StrongPass123!\",\n  \"type\": \"manager\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Type in Wrong Case \"Admin\" (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Type must be either \\\"admin\\\" or \\\"employee\\\".\"]', () => pm.expect(body.details).to.eql([\"Type must be either \\\"admin\\\" or \\\"employee\\\".\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"john.uppercase@example.com\",\n  \"password\": \"StrongPass123!\",\n  \"type\": \"Admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Type Not a String (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Type must be either \\\"admin\\\" or \\\"employee\\\".\"]', () => pm.expect(body.details).to.eql([\"Type must be either \\\"admin\\\" or \\\"employee\\\".\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\",\n  \"email\": \"john.boolean@example.com\",\n  \"password\": \"StrongPass123!\",\n  \"type\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create User - Admin Success (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A unique admin email per run lets the whole collection be re-run safely.",
+                  "pm.collectionVariables.set('adminEmail', 'jane.admin.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response body is {\"message\":\"User created successfully.\"}', () => pm.expect(pm.response.json()).to.eql({ message: 'User created successfully.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Jane Admin\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\",\n  \"type\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Login - POST /user/login",
+      "description": "Authenticates a user by comparing the password with the stored bcrypt hash.",
+      "item": [
+        {
+          "name": "Login - Success (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Message is \"Login successful.\"', () => pm.expect(body.message).to.eql('Login successful.'));",
+                  "pm.test('Returns the user (with type \"employee\") without the password', () => {",
+                  "  pm.expect(body.user).to.eql({ fullName: 'John Doe', email: pm.collectionVariables.get('userEmail'), type: 'employee' });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - Wrong Password (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Invalid email or password.\"', () => pm.expect(pm.response.json().error).to.eql(\"Invalid email or password.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"WrongPass999!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - Unregistered Email (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Invalid email or password.\"', () => pm.expect(pm.response.json().error).to.eql(\"Invalid email or password.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"does.not.exist@example.com\",\n  \"password\": \"StrongPass123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - Invalid Input (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Email must be a valid email address', () => pm.expect(body.details.join(' ')).to.include(\"Email must be a valid email address\"));",
+                  "pm.test('Details mention: Password is required.', () => pm.expect(body.details.join(' ')).to.include(\"Password is required.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - Admin Success, type \"admin\" (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the user with type \"admin\"', () => pm.expect(body.user).to.eql({ fullName: \"Jane Admin\", email: pm.collectionVariables.get('adminEmail'), type: 'admin' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Get All Users - GET /users (admin)",
+      "description": "Lists every user with full name, email and the bcrypt-hashed password as stored in MongoDB.",
+      "item": [
+        {
+          "name": "Get All Users - GET /users as Admin (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const { users } = pm.response.json();",
+                  "pm.test('Response has a users array', () => pm.expect(users).to.be.an('array').that.is.not.empty);",
+                  "pm.test('GET /users: no user has a password field', () => users.forEach((u) => pm.expect(u).to.not.have.property('password')));",
+                  "pm.test('No value in the response is a bcrypt hash', () => pm.expect(pm.response.text()).to.not.match(/\\$2[aby]\\$\\d{2}\\$/));",
+                  "pm.test('Each user has exactly createdAt, email, fullName, id, imagePath, type, updatedAt', () => users.forEach((u) => pm.expect(Object.keys(u).sort()).to.eql([\"createdAt\",\"email\",\"fullName\",\"id\",\"imagePath\",\"type\",\"updatedAt\"])));",
+                  "pm.test('Every type is \"admin\" or \"employee\"', () => users.forEach((u) => pm.expect(['admin', 'employee']).to.include(u.type)));",
+                  "const john = users.find((u) => u.email === pm.collectionVariables.get('userEmail'));",
+                  "const admin = users.find((u) => u.email === pm.collectionVariables.get('adminEmail'));",
+                  "pm.test('Employee created in folder 1 is listed with name, email and type', () => { pm.expect(john).to.be.an('object'); pm.expect(john.fullName).to.eql('John Doe'); pm.expect(john.type).to.eql('employee'); });",
+                  "pm.test('Admin created in folder 1 is listed with type \"admin\"', () => { pm.expect(admin).to.be.an('object'); pm.expect(admin.type).to.eql('admin'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get All Users - Older Path GET /user/getAll (200, no passwords)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const { users } = pm.response.json();",
+                  "pm.test('Response has a users array', () => pm.expect(users).to.be.an('array').that.is.not.empty);",
+                  "pm.test('GET /user/getAll: no user has a password field', () => users.forEach((u) => pm.expect(u).to.not.have.property('password')));",
+                  "pm.test('No value in the response is a bcrypt hash', () => pm.expect(pm.response.text()).to.not.match(/\\$2[aby]\\$\\d{2}\\$/));",
+                  "pm.test('Each user has exactly createdAt, email, fullName, id, imagePath, type, updatedAt', () => users.forEach((u) => pm.expect(Object.keys(u).sort()).to.eql([\"createdAt\",\"email\",\"fullName\",\"id\",\"imagePath\",\"type\",\"updatedAt\"])));",
+                  "pm.test('Every type is \"admin\" or \"employee\"', () => users.forEach((u) => pm.expect(['admin', 'employee']).to.include(u.type)));",
+                  "const john = users.find((u) => u.email === pm.collectionVariables.get('userEmail'));",
+                  "const admin = users.find((u) => u.email === pm.collectionVariables.get('adminEmail'));",
+                  "pm.test('Employee created in folder 1 is listed with name, email and type', () => { pm.expect(john).to.be.an('object'); pm.expect(john.fullName).to.eql('John Doe'); pm.expect(john.type).to.eql('employee'); });",
+                  "pm.test('Admin created in folder 1 is listed with type \"admin\"', () => { pm.expect(admin).to.be.an('object'); pm.expect(admin.type).to.eql('admin'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/getAll",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "getAll"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Update User - PUT /user/edit",
+      "description": "Updates full name and/or password. Email identifies the user and cannot be changed.",
+      "item": [
+        {
+          "name": "Update User - Full Name (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response body is {\"message\":\"User updated successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User updated successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"fullName\": \"Johnny Doe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - Name and Password (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response body is {\"message\":\"User updated successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User updated successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"fullName\": \"Jonathan Doe\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Verify - Name Updated, Shown by GET /users (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json().users.find((u) => u.email === pm.collectionVariables.get('userEmail'));",
+                  "pm.test('Full name was updated', () => pm.expect(user.fullName).to.eql('Jonathan Doe'));",
+                  "pm.test('Email and type are unchanged', () => { pm.expect(user.email).to.eql(pm.collectionVariables.get('userEmail')); pm.expect(user.type).to.eql('employee'); });",
+                  "pm.test('Password is not returned (the re-hash is checked by the two logins below)', () => pm.expect(user).to.not.have.property('password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify - Login With Old Password Fails (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Invalid email or password.\"', () => pm.expect(pm.response.json().error).to.eql(\"Invalid email or password.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Verify - Login With New Password Works (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message is \"Login successful.\"', () => pm.expect(pm.response.json().message).to.eql('Login successful.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - Invalid Full Name (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Full name must contain only alphabetic characters', () => pm.expect(body.details.join(' ')).to.include(\"Full name must contain only alphabetic characters\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"fullName\": \"J0hn_Doe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - Weak Password (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: at least one uppercase letter', () => pm.expect(body.details.join(' ')).to.include(\"at least one uppercase letter\"));",
+                  "pm.test('Details mention: at least one digit', () => pm.expect(body.details.join(' ')).to.include(\"at least one digit\"));",
+                  "pm.test('Details mention: at least one special character', () => pm.expect(body.details.join(' ')).to.include(\"at least one special character\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - Attempt to Change Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: email identifies the user and cannot be changed', () => pm.expect(body.details.join(' ')).to.include(\"email identifies the user and cannot be changed\"));",
+                  "pm.test('Details mention: newEmail', () => pm.expect(body.details.join(' ')).to.include(\"newEmail\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"newEmail\": \"changed@example.com\",\n  \"fullName\": \"John Doe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - Nothing to Update (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Provide at least one field to update', () => pm.expect(body.details.join(' ')).to.include(\"Provide at least one field to update\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - Missing Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Email is required.', () => pm.expect(body.details.join(' ')).to.include(\"Email is required.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"John Doe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update User - User Not Found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response body is {\"error\":\"User not found.\"}', () => pm.expect(pm.response.json()).to.eql({\"error\":\"User not found.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/edit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "edit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"does.not.exist@example.com\",\n  \"fullName\": \"Ghost User\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Upload Image - POST /user/uploadImage",
+      "description": "form-data with 'email' (text) and 'image' (file). Only JPEG, PNG and GIF (checked by extension, MIME type and file content), max 5 MB, one image per user.\n\nThe sample files live in postman/test-files. If Postman cannot find them, set Settings > General > Working Directory to the project's postman folder, or re-select the file in the request's Body tab.",
+      "item": [
+        {
+          "name": "Upload Image - Invalid Format .txt (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response body is {\"error\":\"Invalid file format. Only JPEG, PNG, and GIF are allowed.\"}', () => pm.expect(pm.response.json()).to.eql({\"error\":\"Invalid file format. Only JPEG, PNG, and GIF are allowed.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{userEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/invalid.txt"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload Image - Text File Renamed to .png (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response body is {\"error\":\"Invalid file format. Only JPEG, PNG, and GIF are allowed.\"}', () => pm.expect(pm.response.json()).to.eql({\"error\":\"Invalid file format. Only JPEG, PNG, and GIF are allowed.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "description": "The file has a .png name but is not a real PNG - rejected by the content (magic bytes) check.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{userEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/fake-image.png"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload Image - Missing File (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Image file is required', () => pm.expect(body.details.join(' ')).to.include(\"Image file is required\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{userEmail}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload Image - Missing Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Email is required.', () => pm.expect(body.details.join(' ')).to.include(\"Email is required.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/sample.png"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload Image - User Not Found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response body is {\"error\":\"User not found.\"}', () => pm.expect(pm.response.json()).to.eql({\"error\":\"User not found.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "does.not.exist@example.com",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/sample.png"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload Image - PNG Success (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Message is \"Image uploaded successfully.\"', () => pm.expect(body.message).to.eql('Image uploaded successfully.'));",
+                  "pm.test('filePath looks like /images/<name>.png', () => pm.expect(body.filePath).to.match(/^\\/images\\/[\\w-]+\\.png$/));",
+                  "pm.collectionVariables.set('imageFilePath', body.filePath);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{userEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/sample.png"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify - Uploaded Image Is Served From /images (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content-Type is image/png', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{imageFilePath}}"
+          }
+        },
+        {
+          "name": "Upload Image - Image Already Exists (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Response body is {\"error\":\"Image already exists for this user.\"}', () => pm.expect(pm.response.json()).to.eql({\"error\":\"Image already exists for this user.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{userEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/sample.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup - Create Second User (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A unique email per run lets the whole collection be re-run safely.",
+                  "pm.collectionVariables.set('secondEmail', 'jane.smith.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response body is {\"message\":\"User created successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User created successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Jane Smith\",\n  \"email\": \"{{secondEmail}}\",\n  \"password\": \"{{password}}\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Upload Image - JPEG Success (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('filePath ends with .jpg', () => pm.expect(pm.response.json().filePath).to.match(/^\\/images\\/[\\w-]+\\.jpg$/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{secondEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/sample.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup - Create Third User (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A unique email per run lets the whole collection be re-run safely.",
+                  "pm.collectionVariables.set('thirdEmail', 'alex.brown.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Response body is {\"message\":\"User created successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User created successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/create",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "create"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Alex Brown\",\n  \"email\": \"{{thirdEmail}}\",\n  \"password\": \"{{password}}\",\n  \"type\": \"employee\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Upload Image - GIF Success (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('filePath ends with .gif', () => pm.expect(pm.response.json().filePath).to.match(/^\\/images\\/[\\w-]+\\.gif$/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "email",
+                  "value": "{{thirdEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": "test-files/sample.gif"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/user/uploadImage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "uploadImage"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Session & Images - Assignment 9",
+      "description": "Session management added for the Assignment 9 React app: POST /user/login starts a session (httpOnly cookie \"jobportal.sid\"), GET /user/session reports it, GET /user/images (Company Showcase) requires it, and POST /user/logout destroys it. Postman/newman store and send the cookie automatically, like the browser does with Axios withCredentials.",
+      "item": [
+        {
+          "name": "Logout - Clear Any Existing Session (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message is \"Logout successful.\"', () => pm.expect(pm.response.json()).to.eql({ message: 'Logout successful.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Session - Not Logged In (200, authenticated false)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('authenticated is false', () => pm.expect(pm.response.json()).to.eql({ authenticated: false }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "session"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Images - Without Session (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: 'Not authenticated. Please log in.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "images"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Login - Starts Session and Sets Cookie (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Message is \"Login successful.\"', () => pm.expect(body.message).to.eql('Login successful.'));",
+                  "pm.test('Returns the user (no password)', () => { pm.expect(body.user.email).to.eql(pm.collectionVariables.get('userEmail')); pm.expect(body.user).to.not.have.property('password'); });",
+                  "const setCookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "pm.test('Sets the jobportal.sid session cookie', () => pm.expect(setCookie).to.include('jobportal.sid='));",
+                  "pm.test('Cookie is HttpOnly and SameSite=Lax', () => { pm.expect(setCookie).to.include('HttpOnly'); pm.expect(setCookie).to.include('SameSite=Lax'); });",
+                  "// Remember the raw cookie so we can prove it is useless after logout.",
+                  "pm.collectionVariables.set('oldSessionCookie', setCookie.split(';')[0]);",
+                  "pm.test('User type is \"employee\"', () => pm.expect(body.user.type).to.eql('employee'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Session - Logged In (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('authenticated is true', () => pm.expect(body.authenticated).to.eql(true));",
+                  "pm.test('Returns the logged-in user', () => { pm.expect(body.user.email).to.eql(pm.collectionVariables.get('userEmail')); pm.expect(body.user.fullName).to.eql('Jonathan Doe'); });",
+                  "pm.test('Includes the expiry time', () => pm.expect(new Date(body.expiresAt).getTime()).to.be.above(Date.now()));",
+                  "pm.test('Session user type is \"employee\"', () => pm.expect(body.user.type).to.eql('employee'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "session"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Images - With Session (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const { images } = pm.response.json();",
+                  "pm.test('images is an array of { name, imagePath }', () => { pm.expect(images).to.be.an('array'); images.forEach((img) => { pm.expect(img).to.have.all.keys('name', 'imagePath'); pm.expect(img.imagePath).to.match(/^\\/images\\//); }); });",
+                  "pm.test('Contains the image uploaded in folder 5 with its owner name', () => { const mine = images.find((img) => img.imagePath === pm.collectionVariables.get('imageFilePath')); pm.expect(mine, 'uploaded image').to.exist; pm.expect(mine.name).to.eql('Jonathan Doe'); });",
+                  "pm.test('Users without an image are not listed', () => pm.expect(images.every((img) => img.imagePath)).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "images"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Logout - Ends Session (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message is \"Logout successful.\"', () => pm.expect(pm.response.json()).to.eql({ message: 'Logout successful.' }));",
+                  "pm.test('Clears the session cookie', () => { const setCookie = pm.response.headers.get('Set-Cookie') || ''; pm.expect(setCookie).to.include('jobportal.sid=;'); pm.expect(setCookie).to.include('Expires=Thu, 01 Jan 1970'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Session - After Logout (200, authenticated false)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('authenticated is false', () => pm.expect(pm.response.json()).to.eql({ authenticated: false }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "session"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Images - After Logout (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: 'Not authenticated. Please log in.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "images"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Images - Replaying the Old Session Cookie Fails (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: 'Not authenticated. Please log in.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{oldSessionCookie}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "images"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Roles & Jobs - Assignment 10",
+      "description": "Role-based access (401 without a session, 403 for the wrong type), POST /create/job (admin) and GET /jobs with pagination and search (employee).",
+      "item": [
+        {
+          "name": "Logout - Start Without a Session (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message is \"Logout successful.\"', () => pm.expect(pm.response.json()).to.eql({ message: 'Logout successful.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Users - Without Session (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Not authenticated. Please log in.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Job - Without Session (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Not authenticated. Please log in.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Postman Test Co\",\n  \"title\": \"QA Engineer\",\n  \"description\": \"Write and run automated API tests for our job portal.\",\n  \"salary\": 90000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Jobs - Without Session (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Not authenticated. Please log in.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Login - As Employee (200, type \"employee\")",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the user with type \"employee\"', () => pm.expect(body.user).to.eql({ fullName: \"Jonathan Doe\", email: pm.collectionVariables.get('userEmail'), type: 'employee' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Users - As Employee Is Forbidden (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is \"Access denied. This action is only available to admin accounts.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Access denied. This action is only available to admin accounts.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Users - Older Path As Employee Is Forbidden (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is \"Access denied. This action is only available to admin accounts.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Access denied. This action is only available to admin accounts.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/getAll",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "getAll"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Job - As Employee Is Forbidden (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is \"Access denied. This action is only available to admin accounts.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Access denied. This action is only available to admin accounts.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Postman Test Co\",\n  \"title\": \"QA Engineer\",\n  \"description\": \"Write and run automated API tests for our job portal.\",\n  \"salary\": 90000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - As Admin (200, type \"admin\")",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the user with type \"admin\"', () => pm.expect(body.user).to.eql({ fullName: \"Jane Admin\", email: pm.collectionVariables.get('adminEmail'), type: 'admin' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Session - Admin (200, type \"admin\")",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('authenticated is true', () => pm.expect(body.authenticated).to.eql(true));",
+                  "pm.test('Session user is the admin with type \"admin\"', () => pm.expect(body.user).to.eql({ fullName: 'Jane Admin', email: pm.collectionVariables.get('adminEmail'), type: 'admin' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "session"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jobs - As Admin Is Forbidden (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is \"Access denied. This action is only available to employee accounts.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Access denied. This action is only available to employee accounts.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Images - As Admin Is Forbidden (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is \"Access denied. This action is only available to employee accounts.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Access denied. This action is only available to employee accounts.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "images"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Job - Missing Fields (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Company name is required.\",\"Job title is required.\",\"Description is required.\",\"Salary is required.\"]', () => pm.expect(body.details).to.eql([\"Company name is required.\",\"Job title is required.\",\"Description is required.\",\"Salary is required.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Job - Invalid Values (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Company name must be between 2 and 100 characters long.\",\"Job title must be between 2 and 100 characters long.\",\"Description must be between 20 and 2,000 characters long.\",\"Salary must be a whole number of US dollars (e.g. 85000).\"]', () => pm.expect(body.details).to.eql([\"Company name must be between 2 and 100 characters long.\",\"Job title must be between 2 and 100 characters long.\",\"Description must be between 20 and 2,000 characters long.\",\"Salary must be a whole number of US dollars (e.g. 85000).\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"A\",\n  \"title\": \"X\",\n  \"description\": \"Too short\",\n  \"salary\": \"abc\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Job - Salary Too Low (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Salary must be between 1,000 and 10,000,000 US dollars per year.\"]', () => pm.expect(body.details).to.eql([\"Salary must be between 1,000 and 10,000,000 US dollars per year.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Postman Test Co\",\n  \"title\": \"QA Engineer\",\n  \"description\": \"Write and run automated API tests for our job portal.\",\n  \"salary\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Job - Negative Salary (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Salary must be between 1,000 and 10,000,000 US dollars per year.\"]', () => pm.expect(body.details).to.eql([\"Salary must be between 1,000 and 10,000,000 US dollars per year.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Postman Test Co\",\n  \"title\": \"QA Engineer\",\n  \"description\": \"Write and run automated API tests for our job portal.\",\n  \"salary\": -85000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Job - Decimal Salary (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Salary must be a whole number of US dollars (e.g. 85000).\"]', () => pm.expect(body.details).to.eql([\"Salary must be a whole number of US dollars (e.g. 85000).\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Postman Test Co\",\n  \"title\": \"QA Engineer\",\n  \"description\": \"Write and run automated API tests for our job portal.\",\n  \"salary\": 85000.5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Job - Text Fields Must Be Strings (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details mention: Company name must be a string.', () => pm.expect(body.details).to.include(\"Company name must be a string.\"));",
+                  "pm.test('Details mention: Job title must be a string.', () => pm.expect(body.details).to.include(\"Job title must be a string.\"));",
+                  "pm.test('Details mention: Description must be a string.', () => pm.expect(body.details).to.include(\"Description must be a string.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": 123,\n  \"title\": [\n    \"QA\"\n  ],\n  \"description\": true,\n  \"salary\": 90000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Job - Success (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A unique title per run, so the search test below finds exactly this job.",
+                  "pm.collectionVariables.set('jobTitle', 'Postman QA Engineer ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Message is \"Job created successfully.\"', () => pm.expect(body.message).to.eql('Job created successfully.'));",
+                  "pm.test('Job has exactly companyName, createdAt, description, id, salary, title, updatedAt', () => pm.expect(Object.keys(body.job).sort()).to.eql([\"companyName\",\"createdAt\",\"description\",\"id\",\"salary\",\"title\",\"updatedAt\"]));",
+                  "pm.test('Company name is trimmed and extra spaces collapsed', () => pm.expect(body.job.companyName).to.eql('Postman Test Co'));",
+                  "pm.test('Title and description are stored', () => { pm.expect(body.job.title).to.eql(pm.collectionVariables.get('jobTitle')); pm.expect(body.job.description).to.include('automated API tests'); });",
+                  "pm.test('Salary \"95,000\" is stored as the number 95000', () => pm.expect(body.job.salary).to.eql(95000));",
+                  "pm.collectionVariables.set('jobId', body.job.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/create/job",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "create",
+                "job"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"  Postman   Test Co  \",\n  \"title\": \"{{jobTitle}}\",\n  \"description\": \"Write and run automated API tests for the Admin & Employee portal.\",\n  \"salary\": \"95,000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - As Employee Again (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the user with type \"employee\"', () => pm.expect(body.user).to.eql({ fullName: \"Jonathan Doe\", email: pm.collectionVariables.get('userEmail'), type: 'employee' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Jobs - List, Newest First (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const { jobs, pagination } = pm.response.json();",
+                  "pm.test('jobs is a non-empty array', () => pm.expect(jobs).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Each job has exactly companyName, createdAt, description, id, salary, title, updatedAt', () => jobs.forEach((j) => pm.expect(Object.keys(j).sort()).to.eql([\"companyName\",\"createdAt\",\"description\",\"id\",\"salary\",\"title\",\"updatedAt\"])));",
+                  "pm.test('Default pagination is page 1 with 6 per page', () => { pm.expect(pagination.page).to.eql(1); pm.expect(pagination.limit).to.eql(6); pm.expect(jobs.length).to.be.at.most(6); });",
+                  "pm.test('totalPages matches total / limit', () => pm.expect(pagination.totalPages).to.eql(Math.ceil(pagination.total / pagination.limit)));",
+                  "pm.test('Jobs are sorted newest first', () => { for (let i = 1; i < jobs.length; i += 1) pm.expect(new Date(jobs[i - 1].createdAt).getTime()).to.be.at.least(new Date(jobs[i].createdAt).getTime()); });",
+                  "pm.test('The job created by the admin is listed first', () => pm.expect(jobs[0].id).to.eql(pm.collectionVariables.get('jobId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jobs - Pagination page=2&limit=1 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const { jobs, pagination } = pm.response.json();",
+                  "pm.test('Returns page 2 with 1 job per page', () => { pm.expect(pagination.page).to.eql(2); pm.expect(pagination.limit).to.eql(1); pm.expect(jobs.length).to.be.at.most(1); });",
+                  "pm.test('totalPages equals total when limit is 1', () => pm.expect(pagination.totalPages).to.eql(pagination.total));",
+                  "pm.test('Page 2 does not repeat the newest job', () => jobs.forEach((j) => pm.expect(j.id).to.not.eql(pm.collectionVariables.get('jobId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs?page=2&limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "2"
+                },
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jobs - Search Finds the New Job (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const { jobs, pagination } = pm.response.json();",
+                  "pm.test('Exactly one job matches the unique title', () => { pm.expect(pagination.total).to.eql(1); pm.expect(jobs).to.have.lengthOf(1); });",
+                  "pm.test('It is the job created above', () => pm.expect(jobs[0].id).to.eql(pm.collectionVariables.get('jobId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs?search={{jobTitle}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{jobTitle}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jobs - Search With No Match (200, empty)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns an empty list with total 0', () => pm.expect(pm.response.json()).to.eql({ jobs: [], pagination: { page: 1, limit: 6, total: 0, totalPages: 0 } }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs?search=no-job-matches-this-text-xyz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "no-job-matches-this-text-xyz"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jobs - Invalid Page (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"page must be a positive whole number.\"]', () => pm.expect(body.details).to.eql([\"page must be a positive whole number.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jobs - Limit Too Large (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"limit must be at most 50.\"]', () => pm.expect(body.details).to.eql([\"limit must be at most 50.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs?limit=51",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "51"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Job - As Employee Is Forbidden (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is \"Access denied. This action is only available to admin accounts.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Access denied. This action is only available to admin accounts.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "{{jobId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Login - As Admin for Clean-up (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the user with type \"admin\"', () => pm.expect(body.user).to.eql({ fullName: \"Jane Admin\", email: pm.collectionVariables.get('adminEmail'), type: 'admin' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Job - Success (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message is \"Job deleted successfully.\"', () => pm.expect(pm.response.json()).to.eql({ message: 'Job deleted successfully.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "{{jobId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Job - Not Found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Error is \"Job not found.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Job not found.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "{{jobId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Job - Invalid Id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Details are exactly [\"Job id must be a valid id.\"]', () => pm.expect(body.details).to.eql([\"Job id must be a valid id.\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/not-a-valid-id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "not-a-valid-id"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Delete User - DELETE /user/delete",
+      "description": "Deletes a user by email (JSON body or ?email= query parameter). The user's image file is removed too.",
+      "item": [
+        {
+          "name": "Delete User - Success (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response body is {\"message\":\"User deleted successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User deleted successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "delete"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete User - User Not Found (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Response body is {\"error\":\"User not found.\"}', () => pm.expect(pm.response.json()).to.eql({\"error\":\"User not found.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "delete"
+              ]
+            },
+            "description": "Deleting the same user a second time.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete User - Invalid Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error is \"Validation failed.\"', () => pm.expect(body.error).to.eql('Validation failed.'));",
+                  "pm.test('Response lists detailed validation messages', () => pm.expect(body.details).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Details mention: Email must be a valid email address', () => pm.expect(body.details.join(' ')).to.include(\"Email must be a valid email address\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "delete"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"invalid-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete User - Via Query Parameter (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response body is {\"message\":\"User deleted successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User deleted successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/user/delete?email={{secondEmail}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "delete"
+              ],
+              "query": [
+                {
+                  "key": "email",
+                  "value": "{{secondEmail}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete User - Third User (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response body is {\"message\":\"User deleted successfully.\"}', () => pm.expect(pm.response.json()).to.eql({\"message\":\"User deleted successfully.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "delete"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{thirdEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Setup - Log in as Admin (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the user with type \"admin\"', () => pm.expect(body.user).to.eql({ fullName: \"Jane Admin\", email: pm.collectionVariables.get('adminEmail'), type: 'admin' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Verify - Deleted Users No Longer Listed (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "const emails = pm.response.json().users.map((u) => u.email);",
+                  "pm.test('Deleted users are not returned', () => {",
+                  "  ['userEmail', 'secondEmail', 'thirdEmail'].forEach((v) => pm.expect(emails).to.not.include(pm.collectionVariables.get(v)));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify - Deleted User's Image Removed (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{imageFilePath}}"
+          }
+        },
+        {
+          "name": "Delete User - Admin Test Account (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message is \"User deleted successfully.\"', () => pm.expect(pm.response.json()).to.eql({ message: 'User deleted successfully.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/user/delete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "user",
+                "delete"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Verify - Deleted Admin Loses Access Immediately (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is \"Not authenticated. Please log in.\"', () => pm.expect(pm.response.json()).to.eql({ error: \"Not authenticated. Please log in.\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "userEmail",
+      "value": "john.doe@example.com"
+    },
+    {
+      "key": "secondEmail",
+      "value": "jane.smith@example.com"
+    },
+    {
+      "key": "thirdEmail",
+      "value": "alex.brown@example.com"
+    },
+    {
+      "key": "password",
+      "value": "StrongPass123!"
+    },
+    {
+      "key": "newPassword",
+      "value": "NewStrongPass456#"
+    },
+    {
+      "key": "imageFilePath",
+      "value": ""
+    },
+    {
+      "key": "originalPasswordHash",
+      "value": ""
+    },
+    {
+      "key": "oldSessionCookie",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": "jane.admin@example.com"
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "jobTitle",
+      "value": ""
+    }
+  ]
+}

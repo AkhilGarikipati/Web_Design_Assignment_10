@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Production build output
+dist/
+
+# Environment variables (copy .env.example to .env)
+.env
+.env.local
+.env.*.local
+
+# Uploaded images - keep the folder, ignore its contents
+backend/images/*
+!backend/images/.gitkeep
+
+# Logs
+npm-debug.log*
+*.log
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Browser-test artifacts
+.playwright-mcp/
